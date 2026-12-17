@@ -1,0 +1,237 @@
+name: Release
+
+# Shared automatic release for EKGF repositories. A repository calls it after
+# its CI passed on a push to its default branch; every such push becomes the
+# next patch release:
+#
+#   on:
+#     workflow_run:
+#       workflows: [CI]
+#       types: [completed]
+#       branches: [main]
+#   jobs:
+#     release:
+#       if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+#       uses: EKGF/.github/.github/workflows/release.yml@main
+#       permissions: { contents: write, actions: write, id-token: write }
+#
+# The version is the highest `<prefix>X.Y.Z` tag plus one patch. Releases are
+# always patch bumps. With `version-file: cargo` the version is also written
+# to Cargo.toml/Cargo.lock (and CHANGELOG.md's "## Unreleased" is dated) in a
+# commit made through the GitHub API, so it is GitHub-signed; otherwise the
+# release is the tag alone, which works under any branch rules.
+
+on:
+  workflow_call:
+    inputs:
+      tag-prefix:
+        description: Prefix of release tags, e.g. "v" or "" for bare X.Y.Z
+        type: string
+        default: v
+      version-file:
+        description: "Where else the version lives: none or cargo"
+        type: string
+        default: none
+      initial-version:
+        description: The first version when no release tag exists yet
+        type: string
+        default: 0.1.0
+      assets:
+        description: Newline-separated glob patterns of files to attach
+        type: string
+        default: ''
+      create-release:
+        description: Create the GitHub release (false when dispatch-workflow does)
+        type: boolean
+        default: true
+      dispatch-workflow:
+        description: Workflow file to run on the new tag, e.g. a publish pipeline
+        type: string
+        default: ''
+      publish-crates:
+        description: Publish the crate to crates.io (trusted publishing, environment crates-io)
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: ekgf-release-${{ github.repository }}
+      cancel-in-progress: false
+    environment: ${{ inputs.publish-crates && 'crates-io' || '' }}
+    permissions:
+      contents: write
+      actions: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reserve the next patch version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          PREFIX: ${{ inputs.tag-prefix }}
+          VERSION_FILE: ${{ inputs.version-file }}
+          INITIAL: ${{ inputs.initial-version }}
+        shell: python3 {0}
+        run: |
+          import base64, datetime, json, os, re, subprocess, sys
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          source = os.environ["SOURCE_SHA"]
+          branch = os.environ["BRANCH"]
+          prefix = os.environ["PREFIX"]
+          kind = os.environ["VERSION_FILE"]
+
+          def out(**values):
+              with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                  for k, v in values.items():
+                      f.write(f"{k}={v}\n")
+
+          def run(*args, input=None):
+              r = subprocess.run(args, capture_output=True, text=True, input=input)
+              if r.returncode != 0:
+                  sys.exit(f"{' '.join(args[:3])} failed: {r.stderr.strip()}")
+              return r.stdout
+
+          def gh_api(path, body=None, method=None):
+              args = ["gh", "api", path]
+              if method:
+                  args += ["--method", method]
+              if body is not None:
+                  args += ["--input", "-"]
+              return json.loads(run(*args, input=None if body is None else json.dumps(body)) or "null")
+
+          # Only the current head of the branch is released; an older
+          # candidate whose CI finished late is superseded.
+          head = gh_api(f"repos/{repo}/git/ref/heads/{branch}")["object"]["sha"]
+          if head != source:
+              print(f"Superseded: {branch} is at {head}, not {source}")
+              out(release="false")
+              sys.exit(0)
+
+          pattern = re.compile(re.escape(prefix) + r"(\d+)\.(\d+)\.(\d+)")
+          tags = [t for t in run("git", "tag", "--list").split() if pattern.fullmatch(t)]
+          if any(pattern.fullmatch(t) for t in run("git", "tag", "--points-at", source).split()):
+              print("This commit is already released")
+              out(release="false")
+              sys.exit(0)
+          versions = sorted(tuple(map(int, pattern.fullmatch(t).groups())) for t in tags)
+
+          files = {}
+          if kind == "cargo":
+              toml = open("Cargo.toml").read()
+              package = re.search(r'(?ms)^\[package\]\s*$(.*?)(?=^\[)', toml + "\n[")
+              name = re.search(r'(?m)^name\s*=\s*"([^"]+)"', package.group(1)).group(1)
+              current = re.search(r'(?m)^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"', package.group(1))
+              if current is None:
+                  sys.exit("Cargo.toml [package] has no literal X.Y.Z version")
+              versions.append(tuple(map(int, current.groups())))
+          elif kind != "none":
+              sys.exit(f"Unsupported version-file: {kind}")
+
+          if versions:
+              major, minor, patch = max(versions)
+              version = f"{major}.{minor}.{patch + 1}"
+          else:
+              version = os.environ["INITIAL"]
+              if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                  sys.exit(f"initial-version {version} is not X.Y.Z")
+          tag = prefix + version
+          print(f"Releasing {tag}")
+
+          if kind == "cargo":
+              old = ".".join(current.groups())
+              start, end = package.span(1)
+              section = toml[start:end].replace(f'version = "{old}"', f'version = "{version}"', 1)
+              files["Cargo.toml"] = toml[:start] + section + toml[end:]
+              if os.path.exists("Cargo.lock"):
+                  lock = open("Cargo.lock").read()
+                  entry = f'name = "{name}"\nversion = "{old}"'
+                  if entry not in lock:
+                      sys.exit(f"Cargo.lock has no {name} {old} entry")
+                  files["Cargo.lock"] = lock.replace(entry, f'name = "{name}"\nversion = "{version}"', 1)
+              if os.path.exists("CHANGELOG.md"):
+                  log = open("CHANGELOG.md").read()
+                  today = datetime.date.today().isoformat()
+                  dated = re.sub(r"(?m)^## Unreleased\s*$", f"## {version} ({today})", log, count=1)
+                  if dated != log:
+                      files["CHANGELOG.md"] = dated
+
+          target = source
+          if files:
+              # A GitHub-API commit is signed by GitHub, satisfying signed-commit
+              # rules; expectedHeadOid fails it if the branch moved meanwhile.
+              result = gh_api("graphql", {
+                  "query": "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}",
+                  "variables": {"input": {
+                      "branch": {"repositoryNameWithOwner": repo, "branchName": branch},
+                      "expectedHeadOid": source,
+                      "message": {"headline": f"chore(release): {version}", "body": "[skip ci]"},
+                      "fileChanges": {"additions": [
+                          {"path": p, "contents": base64.b64encode(c.encode()).decode()}
+                          for p, c in files.items()]}}}})
+              if result.get("errors"):
+                  sys.exit("Release commit failed: " + json.dumps(result["errors"]))
+              target = result["data"]["createCommitOnBranch"]["commit"]["oid"]
+
+          gh_api(f"repos/{repo}/git/refs", {"ref": f"refs/tags/{tag}", "sha": target})
+          out(release="true", tag=tag, version=version, sha=target)
+
+      - name: Create the GitHub release
+        if: steps.plan.outputs.release == 'true' && inputs.create-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          ASSETS: ${{ inputs.assets }}
+        shell: bash
+        run: |
+          shopt -s nullglob globstar
+          files=()
+          while IFS= read -r pattern; do
+            [[ -z "$pattern" ]] && continue
+            for f in $pattern; do [[ -f "$f" ]] && files+=("$f"); done
+          done <<< "$ASSETS"
+          printf 'Attaching %d file(s)\n' "${#files[@]}"
+          gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --target "$SHA" --title "$TAG" --generate-notes || exit $?
+
+      - name: Check out the release commit
+        if: steps.plan.outputs.release == 'true' && inputs.publish-crates
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Install the repository's Rust toolchain
+        if: steps.plan.outputs.release == 'true' && inputs.publish-crates
+        run: rustup show active-toolchain || rustup toolchain install || exit $?
+
+      - id: crates
+        if: steps.plan.outputs.release == 'true' && inputs.publish-crates
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish to crates.io
+        if: steps.plan.outputs.release == 'true' && inputs.publish-crates
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
+        run: cargo publish || exit $?
+
+      - name: Run the repository's publish pipeline on the tag
+        if: steps.plan.outputs.release == 'true' && inputs.dispatch-workflow != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          WORKFLOW: ${{ inputs.dispatch-workflow }}
+        run: gh workflow run "$WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref "$TAG" || exit $?
