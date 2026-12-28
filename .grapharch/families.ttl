@@ -15,6 +15,10 @@
 #
 # This repository is public: do not name private repositories here.
 
+<urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a>
+    a artgov:Authority ;
+    rdfs:label "EKGF"@en .
+
 <urn:uuid:dbac5496-b145-41ca-8162-6e95a912ec6f>
     a artgov:Family ;
     annotation:slug "method" ;
