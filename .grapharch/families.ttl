@@ -1,0 +1,40 @@
+@prefix artgov: <https://ekgf.org/ontology/artifact-governance#> .
+@prefix annotation: <https://ekgf.org/ontology/annotation#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# The families of EKGF repositories.
+#
+# A repository states its own family in .grapharch/grapharch.ttl, not here:
+#
+#   <https://github.com/EKGF/some-repository> a artgov:Repository ;
+#       artgov:inFamily <urn:uuid:...> .
+#
+# Each IRI is minted once and stays the same when a name changes:
+#
+#   python3 -c "import uuid; print(uuid.uuid4().urn)"
+#
+# This repository is public: do not name private repositories here.
+
+<urn:uuid:dbac5496-b145-41ca-8162-6e95a912ec6f>
+    a artgov:Family ;
+    annotation:slug "method" ;
+    rdfs:label "Method"@en ;
+    rdfs:comment "How to build an enterprise knowledge graph: the method, principles, maturity model and use case catalog."@en ;
+    annotation:sortKey "01" ;
+    artgov:governedBy <urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a> .
+
+<urn:uuid:a6e4a9b9-ef39-49f6-bda4-f6bc52a34143>
+    a artgov:Family ;
+    annotation:slug "ontologies" ;
+    rdfs:label "Ontologies"@en ;
+    rdfs:comment "Ontologies and specifications published by the EKGF."@en ;
+    annotation:sortKey "02" ;
+    artgov:governedBy <urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a> .
+
+<urn:uuid:0d353cbb-242f-4215-ac19-ed1d2cc95ac6>
+    a artgov:Family ;
+    annotation:slug "tools" ;
+    rdfs:label "Tools"@en ;
+    rdfs:comment "Tools for documenting, converting and drawing knowledge graphs."@en ;
+    annotation:sortKey "03" ;
+    artgov:governedBy <urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a> .
