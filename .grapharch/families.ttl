@@ -31,7 +31,7 @@
     a artgov:Family ;
     annotation:slug "ontologies" ;
     rdfs:label "Ontologies"@en ;
-    rdfs:comment "Ontologies and specifications published by the EKGF."@en ;
+    rdfs:comment "Ontologies and specifications published by the EKGF, and its copies of OMG ontologies."@en ;
     annotation:sortKey "02" ;
     artgov:governedBy <urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a> .
 
@@ -42,35 +42,3 @@
     rdfs:comment "Tools for documenting, converting and drawing knowledge graphs."@en ;
     annotation:sortKey "03" ;
     artgov:governedBy <urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a> .
-
-# The convenience copies of OMG ontologies. The OMG publishes the official
-# versions. The IRIs are the ones of EKGF/ekg-ontologies,
-# dataset/well-known-authorities.ttl and dataset/well-known-families.ttl.
-
-<urn:uuid:c4c86ff8-f93e-4463-aef2-ab5f9511a7eb>
-    a artgov:Authority ;
-    rdfs:label "OMG (copies by EKGF)"@en .
-
-<urn:uuid:9e275f6d-d575-4eee-a57f-61e732c5b4fb>
-    a artgov:Family ;
-    annotation:slug "omg-commons" ;
-    rdfs:label "Commons"@en ;
-    rdfs:comment "The Commons Ontology Library: general terms such as parties, dates, documents and identifiers."@en ;
-    annotation:sortKey "11" ;
-    artgov:governedBy <urn:uuid:c4c86ff8-f93e-4463-aef2-ab5f9511a7eb> .
-
-<urn:uuid:504aa2b6-141f-43d7-8c37-21c7279f58fd>
-    a artgov:Family ;
-    annotation:slug "omg-lcc" ;
-    rdfs:label "Languages, Countries and Codes (LCC)"@en ;
-    rdfs:comment "The languages of ISO 639, and the countries and their subdivisions of ISO 3166."@en ;
-    annotation:sortKey "12" ;
-    artgov:governedBy <urn:uuid:c4c86ff8-f93e-4463-aef2-ab5f9511a7eb> .
-
-<urn:uuid:ea4f9c82-189f-4131-9ce6-d6af907f0f4e>
-    a artgov:Family ;
-    annotation:slug "omg-mvf" ;
-    rdfs:label "Multiple Vocabulary Facility (MVF)"@en ;
-    rdfs:comment "Vocabularies, their entries and the terms of ISO 1087."@en ;
-    annotation:sortKey "13" ;
-    artgov:governedBy <urn:uuid:c4c86ff8-f93e-4463-aef2-ab5f9511a7eb> .
