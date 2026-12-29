@@ -42,3 +42,12 @@
     rdfs:comment "Tools for documenting, converting and drawing knowledge graphs."@en ;
     annotation:sortKey "03" ;
     artgov:governedBy <urn:uuid:6c1408aa-039c-42f9-8dee-9c3f0009d61a> .
+
+# The tools that support the others. The menu lists them below the main tools of the
+# family. A repository states it with artgov:inModule, besides its family.
+<urn:uuid:b922d90d-8f7e-423e-82c8-0007eb90439e>
+    a artgov:Module ;
+    annotation:slug "supporting-tools" ;
+    rdfs:label "Supporting tools"@en ;
+    annotation:sortKey "01" ;
+    artgov:inFamily <urn:uuid:0d353cbb-242f-4215-ac19-ed1d2cc95ac6> .
