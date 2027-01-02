@@ -6,6 +6,8 @@ See https://ekgf.org
   <img src="https://github.com/EKGF/.github/raw/main/profile/quadrant.jpg" width="500" height="500"/>
 </div>
 
+EKGF's GitHub organization is hosted and sponsored by Legra (DataRoad Inc).
+
 <!--
 
 **Here are some ideas to get you started:**
